@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="Production-ready stock prediction dashboard with machine learning forecasts, sentiment, and comparison charts."
+    />
+    <title>MarketPulse AI | Stock Price Prediction Dashboard</title>
+    <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="hero">
+        <div class="hero-copy">
+          <p class="eyebrow">Machine Learning Equity Lab</p>
+          <h1>Forecast tomorrow's move with a Linear Regression baseline and an LSTM sequence model.</h1>
+          <p class="hero-text">
+            Pull live Yahoo Finance data, retrain cached models on demand, inspect evaluation metrics, and
+            compare tickers in one dashboard.
+          </p>
+        </div>
+
+        <form id="prediction-form" class="control-panel">
+          <div class="field-group">
+            <label for="ticker-input">Primary ticker</label>
+            <input id="ticker-input" name="ticker" type="text" value="AAPL" placeholder="AAPL" maxlength="10" />
+          </div>
+
+          <div class="field-group">
+            <label for="period-select">History window</label>
+            <select id="period-select" name="period">
+              <option value="5y">5 years</option>
+              <option value="10y" selected>10 years</option>
+              <option value="max">Max available</option>
+            </select>
+          </div>
+
+          <div class="field-group">
+            <label for="forecast-select">Forecast horizon</label>
+            <select id="forecast-select" name="forecast_days">
+              <option value="3">3 trading days</option>
+              <option value="5">5 trading days</option>
+              <option value="7" selected>7 trading days</option>
+              <option value="14">14 trading days</option>
+            </select>
+          </div>
+
+          <label class="toggle" for="auto-refresh-toggle">
+            <input id="auto-refresh-toggle" type="checkbox" />
+            <span>Auto-refresh every 60 seconds</span>
+          </label>
+
+          <div class="button-row">
+            <button type="submit" class="primary-button">Run forecast</button>
+            <button type="button" id="retrain-button" class="secondary-button">Force retrain</button>
+          </div>
+        </form>
+      </header>
+
+      <section class="status-bar">
+        <div>
+          <span class="status-label">Backend status</span>
+          <strong id="health-indicator">Checking...</strong>
+        </div>
+        <div>
+          <span class="status-label">Request state</span>
+          <strong id="request-status">Idle</strong>
+        </div>
+      </section>
+
+      <main class="dashboard">
+        <section class="summary-grid">
+          <article class="info-card">
+            <span class="card-label">Latest close</span>
+            <strong id="latest-close">--</strong>
+            <small id="market-date">Waiting for data</small>
+          </article>
+
+          <article class="info-card">
+            <span class="card-label">Next-day prediction</span>
+            <strong id="next-day-prediction">--</strong>
+            <small id="baseline-prediction">Baseline: --</small>
+          </article>
+
+          <article class="info-card">
+            <span class="card-label">Expected move</span>
+            <strong id="predicted-move">--</strong>
+            <small id="trend-badge" class="badge neutral">Trend unavailable</small>
+          </article>
+
+          <article class="info-card">
+            <span class="card-label">News sentiment</span>
+            <strong id="sentiment-label">--</strong>
+            <small id="sentiment-score">Sentiment score: --</small>
+          </article>
+        </section>
+
+        <section class="panel wide-panel">
+          <div class="panel-header">
+            <div>
+              <p class="panel-kicker">Prediction quality</p>
+              <h2>Actual vs predicted close</h2>
+            </div>
+            <p id="ticker-title" class="panel-meta">Select a ticker to begin</p>
+          </div>
+          <div id="prediction-chart" class="chart"></div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <p class="panel-kicker">Market structure</p>
+              <h2>Candlestick chart</h2>
+            </div>
+            <p class="panel-meta">Last 180 sessions</p>
+          </div>
+          <div id="candlestick-chart" class="chart"></div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <p class="panel-kicker">Forward view</p>
+              <h2>Recursive forecast</h2>
+            </div>
+            <p class="panel-meta">LSTM projection</p>
+          </div>
+          <div id="forecast-chart" class="chart"></div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <p class="panel-kicker">Model evaluation</p>
+              <h2>Performance snapshot</h2>
+            </div>
+            <p class="panel-meta">Lower RMSE / MAE is better</p>
+          </div>
+          <div class="metrics-grid">
+            <article class="metric-block">
+              <h3>Linear Regression</h3>
+              <dl id="linear-metrics" class="metrics-list"></dl>
+            </article>
+            <article class="metric-block">
+              <h3>LSTM</h3>
+              <dl id="lstm-metrics" class="metrics-list"></dl>
+            </article>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <p class="panel-kicker">Headline signal</p>
+              <h2>Sentiment feed</h2>
+            </div>
+            <p id="sentiment-source" class="panel-meta">Yahoo Finance RSS</p>
+          </div>
+          <ul id="sentiment-feed" class="news-list"></ul>
+        </section>
+
+        <section class="panel wide-panel">
+          <div class="panel-header">
+            <div>
+              <p class="panel-kicker">Portfolio context</p>
+              <h2>Compare multiple stocks</h2>
+            </div>
+            <p class="panel-meta">Normalized to 100 at the starting date</p>
+          </div>
+
+          <form id="comparison-form" class="comparison-form">
+            <div class="field-group comparison-input">
+              <label for="comparison-input">Comparison tickers</label>
+              <input
+                id="comparison-input"
+                type="text"
+                value="AAPL, TSLA, MSFT"
+                placeholder="AAPL, TSLA, NVDA"
+              />
+            </div>
+
+            <div class="field-group comparison-period">
+              <label for="comparison-period">Comparison period</label>
+              <select id="comparison-period">
+                <option value="1y">1 year</option>
+                <option value="2y" selected>2 years</option>
+                <option value="5y">5 years</option>
+              </select>
+            </div>
+
+            <button type="submit" class="secondary-button">Update comparison</button>
+          </form>
+
+          <div id="comparison-chart" class="chart"></div>
+          <div id="comparison-summary" class="comparison-summary"></div>
+        </section>
+
+        <section class="panel wide-panel">
+          <div class="panel-header">
+            <div>
+              <p class="panel-kicker">Deployment details</p>
+              <h2>Model artifacts</h2>
+            </div>
+            <p class="panel-meta">Saved locally after training</p>
+          </div>
+          <pre id="artifact-output" class="artifact-output">No models trained yet.</pre>
+        </section>
+      </main>
+    </div>
+
+    <script src="/static/app.js"></script>
+  </body>
+</html>
